@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Laboratorio de Análisis de Clúster</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<style>
+:root{
+  --bg:#0f1320; --panel:#1b2030; --panel2:#222838; --text:#e8eaf2; --muted:#9aa3b8;
+  --accent:#5dd0c0; --accent2:#f4a259; --border:#323a52;
+}
+*{box-sizing:border-box;}
+body{margin:0;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--text);line-height:1.5;}
+header{padding:24px 28px;border-bottom:1px solid var(--border);background:linear-gradient(135deg,#1b2030,#262d44);}
+header h1{margin:0 0 6px 0;font-size:1.5rem;}
+header p{margin:0;color:var(--muted);font-size:.95rem;max-width:900px;}
+.container{padding:20px 28px 60px;max-width:1300px;margin:0 auto;}
+.controls{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-end;background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:18px;margin-bottom:22px;position:sticky;top:0;z-index:10;backdrop-filter:blur(6px);}
+.ctrl{display:flex;flex-direction:column;gap:6px;font-size:.85rem;color:var(--muted);}
+.ctrl label.title{color:var(--text);font-weight:600;}
+select,input[type=range],input[type=text],input[type=file]{background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:6px 8px;font-size:.85rem;}
+.checkbox-row{display:flex;align-items:center;gap:8px;}
+.checkbox-row input{width:18px;height:18px;}
+.radio-row{display:flex;gap:14px;}
+.radio-row label{display:flex;align-items:center;gap:6px;font-weight:400;color:var(--text);cursor:pointer;}
+.kval{color:var(--accent);font-weight:700;}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:20px;margin-bottom:20px;}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:18px;}
+.panel h2{margin-top:0;font-size:1.05rem;border-bottom:1px solid var(--border);padding-bottom:8px;}
+.panel.full{grid-column:1/-1;}
+table{border-collapse:collapse;width:100%;font-size:.82rem;}
+table th,table td{border:1px solid var(--border);padding:5px 7px;text-align:right;}
+table th{background:var(--panel2);color:var(--accent);}
+table td:first-child,table th:first-child{text-align:left;color:var(--muted);}
+.heatmap-wrap{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start;}
+.heatmap{display:grid;gap:2px;}
+.heatcell{display:flex;align-items:center;justify-content:center;font-size:.75rem;border-radius:3px;color:#0b0e16;font-weight:600;min-width:60px;min-height:46px;text-align:center;padding:2px;}
+.heatlabel{font-size:.72rem;color:var(--muted);display:flex;align-items:center;justify-content:center;text-align:center;padding:2px;word-break:break-word;}
+.legend{font-size:.8rem;color:var(--muted);max-width:320px;}
+.charts-row{display:flex;gap:14px;flex-wrap:wrap;justify-content:space-around;}
+.chart-box{text-align:center;}
+.chart-box h3{font-size:.85rem;color:var(--accent2);margin:6px 0;}
+svg{overflow:visible;}
+.axis text{fill:var(--muted);font-size:.7rem;}
+.axis path,.axis line{stroke:var(--border);}
+.line-path{fill:none;stroke:var(--accent);stroke-width:2;}
+.dot{fill:var(--accent);}
+.dendro-link{fill:none;stroke:#555f7c;stroke-width:1.5;}
+.dendro-leaf-label{font-size:.62rem;fill:var(--muted);}
+.scatter-point{stroke:#0b0e16;stroke-width:.6;}
+.scatter-label{font-size:.6rem;fill:var(--muted);pointer-events:none;}
+.hull{fill-opacity:.12;stroke-width:1.5;stroke-opacity:.6;}
+.note{font-size:.8rem;color:var(--muted);margin-top:8px;}
+.badge{display:inline-block;background:var(--panel2);border:1px solid var(--border);border-radius:999px;padding:2px 10px;font-size:.75rem;color:var(--accent);margin-left:6px;}
+.tooltip{position:absolute;background:#0b0e16;border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:.78rem;pointer-events:none;opacity:0;transition:opacity .1s;z-index:100;}
+footer{text-align:center;color:var(--muted);font-size:.78rem;padding:24px;border-top:1px solid var(--border);}
+a{color:var(--accent);}
+.varlist{max-height:130px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;padding:8px;background:var(--panel2);min-width:220px;}
+.varlist label{display:flex;align-items:center;gap:6px;font-size:.82rem;color:var(--text);padding:2px 0;cursor:pointer;}
+.btn{background:var(--accent);color:#0b0e16;border:none;border-radius:8px;padding:8px 14px;font-weight:700;font-size:.85rem;cursor:pointer;}
+.btn:disabled{opacity:.5;cursor:not-allowed;}
+.btn:hover:not(:disabled){filter:brightness(1.1);}
+.dataset-info{font-size:.8rem;color:var(--muted);}
+.error{color:#ff8080;font-size:.82rem;}
+.placeholder{text-align:center;color:var(--muted);padding:60px 20px;border:1px dashed var(--border);border-radius:14px;}
+</style>
+</head>
+<body>
+<header>
+  <h1>🔬 Laboratorio interactivo de Análisis de Clúster</h1>
+  <p>Cargá tu propia base de datos en formato CSV para explorar de manera interactiva la estandarización de variables, las matrices de covarianza/correlación, distintas medidas de distancia, criterios para el número óptimo de clústers, K-Means y clustering jerárquico aglomerativo (con dendrograma), y la proyección PCA del espacio de observaciones.</p>
+</header>
+
+<div class="container">
+  <div class="panel" style="margin-bottom:18px;">
+    <h2>📂 Datos</h2>
+    <div style="display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start;">
+      <div class="ctrl">
+        <label class="title" for="csvFile">Cargar archivo CSV</label>
+        <input type="file" id="csvFile" accept=".csv,text/csv">
+        <span class="note" style="margin-top:0;">La primera fila debe contener los nombres de columnas. Se necesitan al menos 2 variables numéricas y 4 filas válidas.</span>
+      </div>
+      <div class="ctrl">
+        <label class="title" for="labelCol">Columna de etiqueta (nombre de fila)</label>
+        <select id="labelCol" disabled><option>—</option></select>
+      </div>
+      <div class="ctrl">
+        <label class="title">Variables numéricas a incluir</label>
+        <div class="varlist" id="varList"><span class="note" style="margin:0;">Cargá un CSV para elegir variables.</span></div>
+      </div>
+      <div class="ctrl" style="justify-content:flex-end;">
+        <button class="btn" id="applyBtn" disabled>Aplicar dataset</button>
+        <div class="dataset-info" id="datasetInfo" style="margin-top:6px;"></div>
+      </div>
+    </div>
+    <div class="error" id="csvError"></div>
+  </div>
+
+  <div class="placeholder" id="placeholder">
+    Esperando un dataset… Cargá un archivo CSV arriba, elegí la columna de etiqueta y las variables numéricas, y presioná <b>"Aplicar dataset"</b> para iniciar el análisis.
+  </div>
+
+  <div id="appContainer" style="display:none;">
+
+    <div class="controls">
+      <div class="ctrl">
+        <label class="title">Variables</label>
+        <div class="checkbox-row">
+          <input type="checkbox" id="standardize" checked>
+          <label for="standardize">Estandarizar (z-score)</label>
+        </div>
+      </div>
+
+      <div class="ctrl">
+        <label class="title" for="distMethod">Medida de distancia</label>
+        <select id="distMethod">
+          <option value="euclidean" selected>Euclídea</option>
+          <option value="manhattan">Manhattan</option>
+          <option value="pearson">1 − Correlación de Pearson</option>
+          <option value="spearman">1 − Correlación de Spearman</option>
+          <option value="kendall">1 − Tau de Kendall</option>
+          <option value="eisen">Eisen (cosenoidal)</option>
+        </select>
+      </div>
+
+      <div class="ctrl">
+        <label class="title">Método de clustering</label>
+        <div class="radio-row">
+          <label><input type="radio" name="method" value="kmeans" checked> K-Means</label>
+          <label><input type="radio" name="method" value="hier"> Jerárquico</label>
+        </div>
+      </div>
+
+      <div class="ctrl" id="linkageWrap" style="display:none;">
+        <label class="title" for="linkage">Enlace (linkage)</label>
+        <select id="linkage">
+          <option value="average" selected>Promedio (UPGMA)</option>
+          <option value="complete">Completo</option>
+          <option value="single">Simple</option>
+          <option value="ward">Ward</option>
+        </select>
+      </div>
+
+      <div class="ctrl">
+        <label class="title" for="kSlider">Número de clústers (k = <span class="kval" id="kVal">3</span>)</label>
+        <input type="range" id="kSlider" min="2" max="10" value="3" step="1">
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="panel">
+        <h2>1️⃣ Matriz de covarianzas</h2>
+        <div id="covTable" style="overflow-x:auto;"></div>
+      </div>
+      <div class="panel">
+        <h2>2️⃣ Matriz de correlaciones</h2>
+        <div id="corTable" style="overflow-x:auto;"></div>
+      </div>
+      <div class="panel full">
+        <h2>3️⃣ Heatmap de correlaciones</h2>
+        <div class="heatmap-wrap">
+          <div id="heatmap" style="overflow-x:auto;"></div>
+          <div class="legend" id="heatLegend"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel full">
+      <h2>4️⃣ Número óptimo de clústers</h2>
+      <p class="note">Calculado vía K-Means (10 inicializaciones cada k) sobre los datos activos (estandarizados o no, según el control superior).</p>
+      <div class="charts-row">
+        <div class="chart-box"><h3>Método del codo (WCSS)</h3><svg id="elbowChart" width="320" height="220"></svg></div>
+        <div class="chart-box"><h3>Coeficiente de silueta promedio</h3><svg id="silChart" width="320" height="220"></svg></div>
+        <div class="chart-box"><h3>Índice de Calinski–Harabasz</h3><svg id="chChart" width="320" height="220"></svg></div>
+      </div>
+    </div>
+
+    <div class="panel full" id="dendroPanel" style="display:none;">
+      <h2>5️⃣ Dendrograma <span class="badge" id="dendroBadge"></span></h2>
+      <div style="overflow-x:auto;">
+        <svg id="dendroChart" height="430"></svg>
+      </div>
+    </div>
+
+    <div class="panel full">
+      <h2>6️⃣ Espacio de observaciones (PCA) y regiones de clúster <span class="badge" id="pcaBadge"></span></h2>
+      <svg id="pcaChart" width="760" height="540"></svg>
+    </div>
+
+  </div>
+</div>
+
+<div class="tooltip" id="tooltip"></div>
+
+<footer>
+  Herramienta educativa autocontenida — admite cualquier dataset numérico (CSV). Apta para despliegue en GitHub Pages.
+</footer>
+
+<script>
+/* ============ DATASET ACTIVO (mutable) ============ */
+let LABELS = [];
+let VARS = [];
+let RAW = [];
+let N = 0, P = 0;
+let DATASET_NAME = "";
+let parsedCSV = null; // {fields, rows}
+
+/* ============ UTILIDADES NUMÉRICAS ============ */
+function colMeans(m){const p=m[0].length,n=m.length;const r=new Array(p).fill(0);for(const row of m)for(let j=0;j<p;j++)r[j]+=row[j];return r.map(x=>x/n);}
+function colSds(m,means){const p=m[0].length,n=m.length;const r=new Array(p).fill(0);for(const row of m)for(let j=0;j<p;j++)r[j]+=(row[j]-means[j])**2;return r.map(x=>Math.sqrt(x/(n-1)));}
+function standardize(m){const means=colMeans(m),sds=colSds(m,means);return m.map(row=>row.map((v,j)=>sds[j]===0?0:(v-means[j])/sds[j]));}
+function center(m){const means=colMeans(m);return m.map(row=>row.map((v,j)=>v-means[j]));}
+function covMatrix(m){
+  const n=m.length,p=m[0].length,means=colMeans(m);
+  const C=Array.from({length:p},()=>new Array(p).fill(0));
+  for(const row of m)for(let i=0;i<p;i++)for(let j=0;j<p;j++) C[i][j]+=(row[i]-means[i])*(row[j]-means[j]);
+  for(let i=0;i<p;i++)for(let j=0;j<p;j++) C[i][j]/=(n-1);
+  return C;
+}
+function corFromCov(C){
+  const p=C.length;const R=Array.from({length:p},()=>new Array(p).fill(0));
+  for(let i=0;i<p;i++)for(let j=0;j<p;j++) R[i][j]=(C[i][i]===0||C[j][j]===0)?0:C[i][j]/Math.sqrt(C[i][i]*C[j][j]);
+  return R;
+}
+function rank(arr){
+  const idx=arr.map((v,i)=>i).sort((a,b)=>arr[a]-arr[b]);
+  const r=new Array(arr.length);
+  let i=0;
+  while(i<idx.length){
+    let j=i;
+    while(j+1<idx.length && arr[idx[j+1]]===arr[idx[i]]) j++;
+    const avg=(i+j)/2+1;
+    for(let k=i;k<=j;k++) r[idx[k]]=avg;
+    i=j+1;
+  }
+  return r;
+}
+function pearson(a,b){
+  const n=a.length,ma=a.reduce((x,y)=>x+y,0)/n, mb=b.reduce((x,y)=>x+y,0)/n;
+  let num=0,da=0,db=0;
+  for(let i=0;i<n;i++){num+=(a[i]-ma)*(b[i]-mb); da+=(a[i]-ma)**2; db+=(b[i]-mb)**2;}
+  if(da===0||db===0) return 0;
+  return num/Math.sqrt(da*db);
+}
+function spearman(a,b){return pearson(rank(a),rank(b));}
+function kendall(a,b){
+  const n=a.length;let C=0,D=0,Tx=0,Ty=0;
+  for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){
+    const da=a[i]-a[j], db=b[i]-b[j];
+    if(da===0 && db===0){Tx++;Ty++;continue;}
+    if(da===0){Tx++;continue;}
+    if(db===0){Ty++;continue;}
+    if(da*db>0) C++; else D++;
+  }
+  const denom=Math.sqrt((C+D+Tx)*(C+D+Ty));
+  return denom===0?0:(C-D)/denom;
+}
+function cosineSim(a,b){
+  let dot=0,na=0,nb=0;
+  for(let i=0;i<a.length;i++){dot+=a[i]*b[i];na+=a[i]*a[i];nb+=b[i]*b[i];}
+  if(na===0||nb===0) return 0;
+  return dot/Math.sqrt(na*nb);
+}
+function distFn(method){
+  switch(method){
+    case "euclidean": return (a,b)=>Math.sqrt(a.reduce((s,v,i)=>s+(v-b[i])**2,0));
+    case "manhattan": return (a,b)=>a.reduce((s,v,i)=>s+Math.abs(v-b[i]),0);
+    case "pearson": return (a,b)=>1-pearson(a,b);
+    case "spearman": return (a,b)=>1-spearman(a,b);
+    case "kendall": return (a,b)=>1-kendall(a,b);
+    case "eisen": return (a,b)=>1-cosineSim(a,b);
+  }
+}
+function distanceMatrix(m,method){
+  const f=distFn(method),n=m.length;
+  const D=Array.from({length:n},()=>new Array(n).fill(0));
+  for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){const d=f(m[i],m[j]);D[i][j]=d;D[j][i]=d;}
+  return D;
+}
+
+/* ===== Jacobi eigen-decomposition (matriz simétrica pequeña/mediana) ===== */
+function jacobiEigen(Ain){
+  const n=Ain.length;
+  let A=Ain.map(r=>r.slice());
+  let V=Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>i===j?1:0));
+  const maxIter=Math.max(100, n*n*10);
+  for(let iter=0;iter<maxIter;iter++){
+    let p=0,q=1,max=0;
+    for(let i=0;i<n;i++)for(let j=i+1;j<n;j++) if(Math.abs(A[i][j])>max){max=Math.abs(A[i][j]);p=i;q=j;}
+    if(max<1e-10) break;
+    const app=A[p][p],aqq=A[q][q],apq=A[p][q];
+    const phi=0.5*Math.atan2(2*apq, aqq-app);
+    const c=Math.cos(phi), s=Math.sin(phi);
+    for(let k=0;k<n;k++){
+      const akp=A[k][p], akq=A[k][q];
+      A[k][p]=c*akp - s*akq; A[k][q]=s*akp + c*akq;
+    }
+    for(let k=0;k<n;k++){
+      const apk=A[p][k], aqk=A[q][k];
+      A[p][k]=c*apk - s*aqk; A[q][k]=s*apk + c*aqk;
+    }
+    for(let k=0;k<n;k++){
+      const vkp=V[k][p], vkq=V[k][q];
+      V[k][p]=c*vkp - s*vkq; V[k][q]=s*vkp + c*vkq;
+    }
+  }
+  const values=A.map((row,i)=>row[i]);
+  const order=values.map((v,i)=>i).sort((a,b)=>values[b]-values[a]);
+  const sortedValues=order.map(i=>values[i]);
+  const sortedVectors=order.map(i=>V.map(row=>row[i])); // each is a vector (array length n)
+  return {values:sortedValues, vectors:sortedVectors};
+}
+
+/* ===== K-means (k-means++, múltiples inicios, RNG con semilla) ===== */
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function kmeansOnce(data,k,rng){
+  const n=data.length,p=data[0].length;
+  const centers=[];
+  centers.push(data[Math.floor(rng()*n)].slice());
+  while(centers.length<k){
+    const d2=data.map(row=>Math.min(...centers.map(c=>c.reduce((s,v,i)=>s+(v-row[i])**2,0))));
+    const sum=d2.reduce((a,b)=>a+b,0);
+    let r=rng()*sum, idx=0;
+    if(sum===0){idx=Math.floor(rng()*n);}
+    else{for(;idx<n;idx++){r-=d2[idx]; if(r<=0) break;}}
+    centers.push(data[Math.min(idx,n-1)].slice());
+  }
+  let labels=new Array(n).fill(0);
+  for(let iter=0;iter<100;iter++){
+    let changed=false;
+    for(let i=0;i<n;i++){
+      let best=0,bd=Infinity;
+      for(let c=0;c<k;c++){
+        const d=centers[c].reduce((s,v,j)=>s+(v-data[i][j])**2,0);
+        if(d<bd){bd=d;best=c;}
+      }
+      if(labels[i]!==best){labels[i]=best;changed=true;}
+    }
+    const sums=Array.from({length:k},()=>new Array(p).fill(0));
+    const counts=new Array(k).fill(0);
+    for(let i=0;i<n;i++){counts[labels[i]]++;for(let j=0;j<p;j++) sums[labels[i]][j]+=data[i][j];}
+    for(let c=0;c<k;c++) if(counts[c]>0) for(let j=0;j<p;j++) centers[c][j]=sums[c][j]/counts[c];
+    if(!changed) break;
+  }
+  let wcss=0;
+  for(let i=0;i<n;i++) wcss+=centers[labels[i]].reduce((s,v,j)=>s+(v-data[i][j])**2,0);
+  return {labels,centers,wcss};
+}
+function kmeans(data,k,nInit=10,seedBase=42){
+  let best=null;
+  for(let i=0;i<nInit;i++){
+    const rng=mulberry32(seedBase + i*97 + k*131);
+    const r=kmeansOnce(data,k,rng);
+    if(!best || r.wcss<best.wcss) best=r;
+  }
+  return best;
+}
+
+/* ===== Métricas de validación de clusters ===== */
+function silhouette(D,labels,k){
+  const n=labels.length;
+  if(k<2) return 0;
+  let total=0,count=0;
+  for(let i=0;i<n;i++){
+    const ci=labels[i];
+    let aSum=0,aCnt=0;
+    const bSums=new Array(k).fill(0), bCnts=new Array(k).fill(0);
+    for(let j=0;j<n;j++){
+      if(j===i) continue;
+      if(labels[j]===ci){aSum+=D[i][j];aCnt++;}
+      else{bSums[labels[j]]+=D[i][j];bCnts[labels[j]]++;}
+    }
+    if(aCnt===0) continue;
+    const a=aSum/aCnt;
+    let b=Infinity;
+    for(let c=0;c<k;c++) if(c!==ci && bCnts[c]>0) b=Math.min(b,bSums[c]/bCnts[c]);
+    if(!isFinite(b)) continue;
+    const s=(b-a)/Math.max(a,b);
+    total+=s;count++;
+  }
+  return count?total/count:0;
+}
+function chIndex(data,labels,k){
+  const n=data.length,p=data[0].length;
+  if(k<2) return 0;
+  const overall=colMeans(data);
+  const centroids=Array.from({length:k},()=>new Array(p).fill(0));
+  const counts=new Array(k).fill(0);
+  for(let i=0;i<n;i++){counts[labels[i]]++;for(let j=0;j<p;j++) centroids[labels[i]][j]+=data[i][j];}
+  for(let c=0;c<k;c++) if(counts[c]>0) for(let j=0;j<p;j++) centroids[c][j]/=counts[c];
+  let bss=0;
+  for(let c=0;c<k;c++) if(counts[c]>0) bss += counts[c]*centroids[c].reduce((s,v,j)=>s+(v-overall[j])**2,0);
+  let wss=0;
+  for(let i=0;i<n;i++) wss += centroids[labels[i]].reduce((s,v,j)=>s+(v-data[i][j])**2,0);
+  if(wss===0) return 0;
+  return (bss/(k-1))/(wss/(n-k));
+}
+
+/* ===== Clustering jerárquico aglomerativo (Lance-Williams) ===== */
+function hclust(D0,linkage){
+  const n=D0.length;
+  let active=Array.from({length:n},(_,i)=>({id:i,members:[i],height:0,left:null,right:null,size:1}));
+  let D=D0.map(r=>r.slice());
+  let nextId=n;
+  while(active.length>1){
+    let bi=0,bj=1,bd=Infinity;
+    for(let i=0;i<active.length;i++)for(let j=i+1;j<active.length;j++) if(D[i][j]<bd){bd=D[i][j];bi=i;bj=j;}
+    const ci=active[bi],cj=active[bj];
+    const newNode={id:nextId++,members:ci.members.concat(cj.members),height:bd,left:ci,right:cj,size:ci.size+cj.size};
+    const newRow=[];
+    for(let k=0;k<active.length;k++){
+      if(k===bi||k===bj) continue;
+      const ck=active[k];
+      const dik=D[bi][k], djk=D[bj][k], dij=D[bi][bj];
+      const ni=ci.size, nj=cj.size, nk=ck.size;
+      let val;
+      if(linkage==="single") val=0.5*dik+0.5*djk-0.5*Math.abs(dik-djk);
+      else if(linkage==="complete") val=0.5*dik+0.5*djk+0.5*Math.abs(dik-djk);
+      else if(linkage==="average") val=(ni*dik+nj*djk)/(ni+nj);
+      else { // ward
+        const sum=ni+nj+nk;
+        val=((ni+nk)/sum)*dik + ((nj+nk)/sum)*djk - (nk/sum)*dij;
+      }
+      newRow.push(val);
+    }
+    const keepIdx=[]; for(let k=0;k<active.length;k++) if(k!==bi&&k!==bj) keepIdx.push(k);
+    const newD=[];
+    for(let a=0;a<keepIdx.length;a++){
+      const row=[];
+      for(let b=0;b<keepIdx.length;b++) row.push(D[keepIdx[a]][keepIdx[b]]);
+      row.push(newRow[a]);
+      newD.push(row);
+    }
+    const lastRow=newRow.slice(); lastRow.push(0);
+    newD.push(lastRow);
+    D=newD;
+    active=keepIdx.map(k=>active[k]);
+    active.push(newNode);
+  }
+  return active[0];
+}
+function cutTree(root,k){
+  if(k<=1) return {labels:new Array(root.size).fill(0), roots:[root], splitNodes:new Set()};
+  const splitNodes=new Set();
+  let frontier=[root];
+  while(frontier.length<k){
+    let bi=-1,bh=-Infinity;
+    for(let i=0;i<frontier.length;i++) if(frontier[i].left && frontier[i].height>bh){bh=frontier[i].height;bi=i;}
+    if(bi===-1) break;
+    const node=frontier[bi];
+    splitNodes.add(node.id);
+    frontier.splice(bi,1,node.left,node.right);
+  }
+  const n=root.size;
+  const labels=new Array(n).fill(0);
+  frontier.forEach((node,c)=>{ for(const m of node.members) labels[m]=c; });
+  return {labels,roots:frontier,splitNodes};
+}
+
+/* ===== Convex hull (d3.polygonHull wrapper, maneja <3 puntos) ===== */
+function safeHull(points){
+  if(points.length<3) return null;
+  return d3.polygonHull(points);
+}
+
+/* ============ ESTADO Y RENDER ============ */
+const state={standardize:true, distMethod:"euclidean", method:"kmeans", linkage:"average", k:3};
+const tooltip=d3.select("#tooltip");
+
+function fmt(x,d=2){return Number(x).toFixed(d);}
+function shortLabel(s){return String(s).slice(0,3).toUpperCase();}
+
+function getActiveData(){
+  return state.standardize?standardize(RAW):RAW.map(r=>r.slice());
+}
+
+function renderMatrices(data){
+  const C=covMatrix(data), R=corFromCov(C);
+  function table(M,deco){
+    let h="<table><tr><th></th>"+VARS.map(v=>`<th>${v}</th>`).join("")+"</tr>";
+    for(let i=0;i<P;i++){
+      h+=`<tr><th>${VARS[i]}</th>`+M[i].map(v=>`<td>${fmt(v, deco)}</td>`).join("")+"</tr>";
+    }
+    h+="</table>";
+    return h;
+  }
+  document.getElementById("covTable").innerHTML=table(C,3);
+  document.getElementById("corTable").innerHTML=table(R,3);
+
+  const hm=document.getElementById("heatmap");
+  const cellPx=Math.max(48,Math.min(64, Math.floor(620/(P+1))));
+  hm.setAttribute("style",`display:grid;gap:2px;grid-template-columns:90px repeat(${P},${cellPx}px);grid-auto-rows:46px;`);
+  hm.innerHTML="";
+  const color=d3.scaleSequential(d3.interpolateRdBu).domain([1,-1]);
+  hm.innerHTML+=`<div></div>`+VARS.map(v=>`<div class="heatlabel">${v}</div>`).join("");
+  for(let i=0;i<P;i++){
+    hm.innerHTML+=`<div class="heatlabel">${VARS[i]}</div>`;
+    for(let j=0;j<P;j++){
+      const v=R[i][j];
+      hm.innerHTML+=`<div class="heatcell" style="background:${color(v)}">${fmt(v,2)}</div>`;
+    }
+  }
+  document.getElementById("heatLegend").innerHTML=
+    `<div style="margin-bottom:6px;">Escala de color (correlación de Pearson):</div>
+     <div style="display:flex;align-items:center;gap:6px;">
+       <span>-1</span><div style="width:140px;height:14px;background:linear-gradient(to right, ${color(-1)}, ${color(0)}, ${color(1)})"></div><span>+1</span>
+     </div>
+     <div style="margin-top:10px;">Las matrices se calculan sobre los datos
+     ${state.standardize?'<b>estandarizados</b> (la matriz de covarianzas coincide con la de correlaciones)':'<b>originales (sin estandarizar)</b>'}.</div>`;
+}
+
+function lineChart(svgId,points,opts={}){
+  const svg=d3.select("#"+svgId);
+  svg.selectAll("*").remove();
+  const m={top:14,right:14,bottom:30,left:42}, w=+svg.attr("width")-m.left-m.right, h=+svg.attr("height")-m.top-m.bottom;
+  const g=svg.append("g").attr("transform",`translate(${m.left},${m.top})`);
+  const x=d3.scaleLinear().domain(d3.extent(points,d=>d.k)).range([0,w]);
+  const y=d3.scaleLinear().domain([Math.min(0,d3.min(points,d=>d.v)), d3.max(points,d=>d.v)*1.05 || 1]).range([h,0]).nice();
+  g.append("g").attr("class","axis").attr("transform",`translate(0,${h})`).call(d3.axisBottom(x).ticks(points.length).tickFormat(d3.format("d")));
+  g.append("g").attr("class","axis").call(d3.axisLeft(y).ticks(5));
+  const line=d3.line().x(d=>x(d.k)).y(d=>y(d.v));
+  g.append("path").datum(points).attr("class","line-path").attr("d",line);
+  g.selectAll("circle").data(points).join("circle")
+    .attr("class","dot").attr("cx",d=>x(d.k)).attr("cy",d=>y(d.v)).attr("r",4)
+    .style("cursor","pointer")
+    .on("mouseover",(e,d)=>{
+      tooltip.style("opacity",1).html(`k = ${d.k}<br>valor = ${fmt(d.v,3)}`)
+        .style("left",(e.pageX+10)+"px").style("top",(e.pageY-25)+"px");
+    })
+    .on("mouseout",()=>tooltip.style("opacity",0));
+  if(opts.highlightK!==undefined){
+    const hp=points.find(p=>p.k===opts.highlightK);
+    if(hp) g.append("circle").attr("cx",x(hp.k)).attr("cy",y(hp.v)).attr("r",7)
+      .attr("fill","none").attr("stroke","var(--accent2)").attr("stroke-width",2);
+  }
+  g.append("text").attr("x",w/2).attr("y",h+28).attr("text-anchor","middle").attr("fill","var(--muted)").attr("font-size","0.72rem").text("k (número de clusters)");
+}
+
+function renderOptimalK(data,D){
+  const kMax=Math.min(8,N-1);
+  const ks=[]; for(let k=1;k<=kMax;k++) ks.push(k);
+  const wcssPts=[], silPts=[], chPts=[];
+  for(const k of ks){
+    const r=kmeans(data,k);
+    wcssPts.push({k,v:r.wcss});
+    if(k>=2){
+      silPts.push({k,v:silhouette(D,r.labels,k)});
+      chPts.push({k,v:chIndex(data,r.labels,k)});
+    }
+  }
+  lineChart("elbowChart",wcssPts,{highlightK:state.k});
+  lineChart("silChart",silPts,{highlightK:state.k});
+  lineChart("chChart",chPts,{highlightK:state.k});
+}
+
+/* ===== Dendrograma ===== */
+function renderDendrogram(root,distMethod,linkage,labels,k,splitNodes,clusterColor){
+  const svg=d3.select("#dendroChart");
+  svg.selectAll("*").remove();
+  document.getElementById("dendroBadge").textContent=`distancia: ${distMethod} · enlace: ${linkage}`;
+  const m={top:14,right:14,bottom:Math.min(160,40+N*1.2),left:46};
+  const w=Math.max(900, N*22), h=430-m.top-m.bottom;
+  svg.attr("width", w+m.left+m.right);
+  const g=svg.append("g").attr("transform",`translate(${m.left},${m.top})`);
+
+  const order=[];
+  (function inorder(node){ if(!node.left){order.push(node.id);return;} inorder(node.left); inorder(node.right); })(root);
+  const xPos={}; order.forEach((id,i)=>xPos[id]=i);
+  const x=d3.scaleLinear().domain([0,N-1]).range([0,w]);
+  const y=d3.scaleLinear().domain([0,root.height*1.05 || 1]).range([h,0]);
+
+  function layout(node){
+    if(!node.left){ node._x=xPos[node.id]; node._y=0; return node._x; }
+    const lx=layout(node.left), rx=layout(node.right);
+    node._x=(lx+rx)/2; node._y=node.height;
+    node._cluster = splitNodes.has(node.id) ? -1 : labels[node.left.members[0]];
+    return node._x;
+  }
+  layout(root);
+
+  function draw(node){
+    if(node.left){
+      const col = node._cluster===-1 ? "#555f7c" : clusterColor(node._cluster);
+      g.append("path").attr("class","dendro-link").attr("stroke",col)
+        .attr("d",`M${x(node.left._x)},${y(node.left._y)} V${y(node.height)} H${x(node.right._x)} V${y(node.right._y)}`);
+      draw(node.left); draw(node.right);
+    }
+  }
+  draw(root);
+
+  g.append("g").attr("class","axis").call(d3.axisLeft(y).ticks(5));
+  g.append("g").attr("class","axis").attr("transform",`translate(0,${h})`)
+    .call(d3.axisBottom(x).tickValues(order.map((id,i)=>i)).tickFormat(i=>LABELS[order[i]]))
+    .selectAll("text").attr("transform","rotate(-65)").attr("text-anchor","end").attr("dx","-.6em").attr("dy",".15em");
+
+  g.append("text").attr("x",-h/2).attr("y",-34).attr("transform","rotate(-90)").attr("text-anchor","middle")
+    .attr("fill","var(--muted)").attr("font-size","0.72rem").text("Altura (distancia de fusión)");
+}
+
+/* ===== PCA scatter ===== */
+function renderPCA(data,labels,k,clusterColor,methodLabel){
+  document.getElementById("pcaBadge").textContent=methodLabel;
+  const cdata=center(data);
+  const C=covMatrix(data);
+  const eig=jacobiEigen(C);
+  const totalVar=eig.values.reduce((a,b)=>a+b,0);
+  const v1=eig.vectors[0], v2=eig.vectors[1] || eig.vectors[0].map(()=>0);
+  const pct1=(eig.values[0]/totalVar*100).toFixed(1), pct2=((eig.values[1]||0)/totalVar*100).toFixed(1);
+  const scores=cdata.map(row=>[
+    row.reduce((s,val,i)=>s+val*v1[i],0),
+    row.reduce((s,val,i)=>s+val*v2[i],0)
+  ]);
+
+  const svg=d3.select("#pcaChart");
+  svg.selectAll("*").remove();
+  const m={top:20,right:20,bottom:50,left:55}, w=+svg.attr("width")-m.left-m.right, h=+svg.attr("height")-m.top-m.bottom;
+  const g=svg.append("g").attr("transform",`translate(${m.left},${m.top})`);
+  const x=d3.scaleLinear().domain(d3.extent(scores,d=>d[0])).nice().range([0,w]);
+  const y=d3.scaleLinear().domain(d3.extent(scores,d=>d[1])).nice().range([h,0]);
+
+  g.append("g").attr("class","axis").attr("transform",`translate(0,${h})`).call(d3.axisBottom(x));
+  g.append("g").attr("class","axis").call(d3.axisLeft(y));
+  g.append("text").attr("x",w/2).attr("y",h+40).attr("text-anchor","middle").attr("fill","var(--muted)").attr("font-size","0.75rem")
+    .text(`PC1 (${pct1}% varianza explicada)`);
+  g.append("text").attr("x",-h/2).attr("y",-40).attr("transform","rotate(-90)").attr("text-anchor","middle").attr("fill","var(--muted)").attr("font-size","0.75rem")
+    .text(`PC2 (${pct2}% varianza explicada)`);
+
+  for(let c=0;c<k;c++){
+    const pts=scores.filter((s,i)=>labels[i]===c).map(s=>[x(s[0]),y(s[1])]);
+    const hull=safeHull(pts);
+    if(hull) g.append("polygon").attr("class","hull").attr("points",hull.map(p=>p.join(",")).join(" "))
+      .attr("fill",clusterColor(c)).attr("stroke",clusterColor(c));
+  }
+  g.selectAll("circle").data(scores).join("circle")
+    .attr("class","scatter-point")
+    .attr("cx",d=>x(d[0])).attr("cy",d=>y(d[1])).attr("r",6)
+    .attr("fill",(d,i)=>clusterColor(labels[i]))
+    .style("cursor","pointer")
+    .on("mouseover",(e,d)=>{
+      const i=scores.indexOf(d);
+      tooltip.style("opacity",1).html(`<b>${LABELS[i]}</b><br>Cluster ${labels[i]+1}<br>PC1=${fmt(d[0],2)} · PC2=${fmt(d[1],2)}`)
+        .style("left",(e.pageX+10)+"px").style("top",(e.pageY-30)+"px");
+    })
+    .on("mouseout",()=>tooltip.style("opacity",0));
+  g.selectAll("text.lbl").data(scores).join("text")
+    .attr("class","scatter-label")
+    .attr("x",d=>x(d[0])+8).attr("y",d=>y(d[1])+3)
+    .text((d,i)=>shortLabel(LABELS[i]));
+}
+
+/* ============ MAIN RENDER ============ */
+function render(){
+  if(N===0) return;
+  const data=getActiveData();
+  const D=distanceMatrix(data,state.distMethod);
+  const colorScale=d3.scaleOrdinal(d3.schemeTableau10);
+  const clusterColor=c=>colorScale(c);
+
+  renderMatrices(data);
+  renderOptimalK(data,D);
+
+  let labels, methodLabel;
+  if(state.method==="kmeans"){
+    document.getElementById("dendroPanel").style.display="none";
+    const r=kmeans(data,state.k);
+    labels=r.labels;
+    methodLabel=`K-Means · k=${state.k} · datos ${state.standardize?'estandarizados':'originales'}`;
+  } else {
+    document.getElementById("dendroPanel").style.display="";
+    const root=hclust(D,state.linkage);
+    const cut=cutTree(root,state.k);
+    labels=cut.labels;
+    methodLabel=`Jerárquico (${state.linkage}) · k=${state.k} · distancia ${state.distMethod}`;
+    renderDendrogram(root,state.distMethod,state.linkage,labels,state.k,cut.splitNodes,clusterColor);
+  }
+  renderPCA(data,labels,state.k,clusterColor,methodLabel);
+}
+
+/* ============ CARGA DE DATASET ============ */
+function applyKSliderBounds(){
+  const kMax=Math.max(2,Math.min(10,N-1));
+  const slider=document.getElementById("kSlider");
+  slider.max=kMax;
+  if(state.k>kMax){state.k=kMax;slider.value=kMax;document.getElementById("kVal").textContent=kMax;}
+}
+function setDataset(labels,varNames,matrix,name){
+  LABELS=labels; VARS=varNames; RAW=matrix; N=RAW.length; P=VARS.length; DATASET_NAME=name;
+  document.getElementById("datasetInfo").textContent=`Dataset activo: ${DATASET_NAME} — ${N} observaciones × ${P} variables (${VARS.join(", ")})`;
+  document.getElementById("placeholder").style.display="none";
+  document.getElementById("appContainer").style.display="";
+  applyKSliderBounds();
+  render();
+}
+
+document.getElementById("csvFile").addEventListener("change", e=>{
+  const file=e.target.files[0];
+  document.getElementById("csvError").textContent="";
+  if(!file) return;
+  Papa.parse(file,{header:true,dynamicTyping:true,skipEmptyLines:true,complete:res=>{
+    if(res.errors && res.errors.length){
+      document.getElementById("csvError").textContent="Error al leer el CSV: "+res.errors[0].message;
+      return;
+    }
+    const fields=res.meta.fields, rows=res.data;
+    if(!fields || fields.length<2 || rows.length<3){
+      document.getElementById("csvError").textContent="El CSV debe tener al menos 2 columnas y 3 filas de datos.";
+      return;
+    }
+    parsedCSV={fields,rows,_name:file.name};
+    const numericCols=fields.filter(f=>rows.every(r=>{
+      const v=r[f];
+      return v===null || v===undefined || v==="" || typeof v==="number";
+    }) && rows.some(r=>typeof r[f]==="number"));
+    const labelCols=fields.filter(f=>!numericCols.includes(f));
+
+    const labelSel=document.getElementById("labelCol");
+    labelSel.innerHTML="";
+    fields.forEach(f=>{
+      const opt=document.createElement("option");
+      opt.value=f; opt.textContent=f;
+      labelSel.appendChild(opt);
+    });
+    labelSel.value = labelCols[0] || fields[0];
+    labelSel.disabled=false;
+
+    const varList=document.getElementById("varList");
+    varList.innerHTML="";
+    fields.forEach(f=>{
+      const id="var_"+f.replace(/[^a-zA-Z0-9]/g,"_");
+      const wrap=document.createElement("label");
+      const cb=document.createElement("input");
+      cb.type="checkbox"; cb.id=id; cb.value=f;
+      cb.checked=numericCols.includes(f);
+      cb.disabled=!numericCols.includes(f);
+      wrap.appendChild(cb);
+      const span=document.createElement("span");
+      span.textContent=f+(numericCols.includes(f)?"":" (no numérica)");
+      wrap.appendChild(span);
+      varList.appendChild(wrap);
+    });
+
+    document.getElementById("applyBtn").disabled=false;
+    document.getElementById("datasetInfo").textContent=`CSV cargado: ${file.name} — ${rows.length} filas, ${fields.length} columnas. Elegí etiqueta y variables, luego "Aplicar dataset".`;
+  }, error: err=>{
+    document.getElementById("csvError").textContent="Error al leer el archivo: "+err.message;
+  }});
+});
+
+document.getElementById("applyBtn").addEventListener("click",()=>{
+  if(!parsedCSV) return;
+  const labelCol=document.getElementById("labelCol").value;
+  const checked=Array.from(document.querySelectorAll("#varList input[type=checkbox]:checked")).map(cb=>cb.value);
+  document.getElementById("csvError").textContent="";
+  if(checked.length<2){
+    document.getElementById("csvError").textContent="Seleccioná al menos 2 variables numéricas.";
+    return;
+  }
+  const rows=parsedCSV.rows;
+  const labels=[]; const matrix=[];
+  for(const r of rows){
+    const vals=checked.map(c=>r[c]);
+    if(vals.some(v=>v===null||v===undefined||v===""||typeof v!=="number"||isNaN(v))) continue;
+    labels.push(r[labelCol]!==undefined && r[labelCol]!==null && r[labelCol]!=="" ? String(r[labelCol]) : `obs${labels.length+1}`);
+    matrix.push(vals.map(Number));
+  }
+  if(matrix.length<4){
+    document.getElementById("csvError").textContent="Muy pocas filas válidas (sin valores faltantes) tras aplicar la selección. Probá con otras variables.";
+    return;
+  }
+  setDataset(labels,checked,matrix,parsedCSV._name || "dataset cargado");
+});
+
+/* ============ EVENTOS ============ */
+document.getElementById("standardize").addEventListener("change",e=>{state.standardize=e.target.checked;render();});
+document.getElementById("distMethod").addEventListener("change",e=>{state.distMethod=e.target.value;render();});
+document.getElementById("linkage").addEventListener("change",e=>{state.linkage=e.target.value;render();});
+document.getElementById("kSlider").addEventListener("input",e=>{state.k=+e.target.value;document.getElementById("kVal").textContent=state.k;render();});
+document.querySelectorAll('input[name="method"]').forEach(r=>r.addEventListener("change",e=>{
+  state.method=e.target.value;
+  document.getElementById("linkageWrap").style.display = state.method==="hier" ? "" : "none";
+  render();
+}));
+</script>
+</body>
+</html>
